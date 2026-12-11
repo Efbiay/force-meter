@@ -161,15 +161,15 @@ let port = null, reader = null, keepReading = false, wakeLock = null;
 let isLogging = false, csvRows = [], logStart = 0;
 let sim = { timer:null, applied:0, plate:0.45, peak:0, t0:0, ramp:null };
 
-// ---------- Platform detection ----------
-const nativeSerial = 'serial' in navigator;
+// ---------- Platform detection (Android uses WebUSB, not Web Serial) ----------
+const isAndroid = /Android/i.test(navigator.userAgent);
+const nativeSerial = !isAndroid && ('serial' in navigator);
 const pb = $('platformBadge');
 if (nativeSerial) { pb.textContent = 'PC (Web Serial)'; pb.className = 'badge ok'; }
 else if (navigator.usb) { pb.textContent = 'Tablet / Mobile OTG (WebUSB)'; pb.className = 'badge ok'; }
 else { pb.textContent = 'Simulation only (HTTPS required)'; pb.className = 'badge sim'; }
 
-// Minimal CH340/CH341 driver over WebUSB (exposes the same open/close/readable shape as a serial port).
-// DTR/RTS stay inactive, so connecting does not reset the Arduino.
+// Minimal CH340/CH341 driver over WebUSB (DTR/RTS stay inactive so connecting does not reset Arduino)
 class Ch34xPort {
   constructor(device) {
     this.device = device; this.opened = false; this.iface = null; this.epIn = null;
@@ -212,11 +212,11 @@ class Ch34xPort {
     await this._out(0xa1, 0, 0);
     await this._setBaud(baudRate);
     await this._in(0x95, 0x2518, 0, 2);
-    await this._out(0x9a, 0x2518, 0x00c3);   // 8N1, RX+TX enabled
+    await this._out(0x9a, 0x2518, 0x00c3);
     await this._in(0x95, 0x0706, 0, 2);
     await this._out(0xa1, 0x501f, 0xd90a);
     await this._setBaud(baudRate);
-    await this._out(0xa4, 0xffff, 0);        // DTR/RTS inactive
+    await this._out(0xa4, 0xffff, 0);
     this.opened = true;
   }
   async _read() {
@@ -236,14 +236,19 @@ class Ch34xPort {
   }
 }
 
-const CH34X_PIDS = [0x7523, 0x7522, 0x5523];   // CH340 / CH341 (other 0x1a86 chips use CDC)
+const CH34X_PIDS = [0x7523, 0x7522, 0x5523];
 
 async function pickPort() {
   if (nativeSerial) return navigator.serial.requestPort();
-  const dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x1a86 }, { vendorId: 0x2341 }, { classCode: 0x02 }] });
+  // Empty filter lists all connected USB OTG devices regardless of clone Vendor ID
+  const dev = await navigator.usb.requestDevice({ filters: [] });
   if (dev.vendorId === 0x1a86 && CH34X_PIDS.includes(dev.productId)) return new Ch34xPort(dev);
-  const m = await import('https://esm.sh/web-serial-polyfill@1.0.15');   // CDC-ACM boards (Uno R3, Leonardo…)
-  try { return new m.SerialPort(dev); } catch (e) { return m.serial.requestPort(); }
+  const m = await import('https://esm.sh/web-serial-polyfill@1.0.15');
+  try {
+    return new m.SerialPort(dev, { usbControlInterfaceClass: 2, usbTransferInterfaceClass: 10 });
+  } catch (e) {
+    return m.serial.requestPort();
+  }
 }
 
 function setStatus(kind, text) { const s = $('statusBadge'); s.className = 'badge ' + kind; s.textContent = text; }
@@ -320,7 +325,6 @@ async function startSim() {
   setStatus('sim', 'Simulation active (10 Hz)');
   sim.timer = setInterval(() => {
     const tMs = Math.floor(performance.now() - sim.t0);
-    // plate weight component changes when the virtual device is rotated
     let f = sim.applied + sim.plate * (Math.cos(angle() * Math.PI / 180) - 1) + (Math.random() - .5) * 0.004;
     if (Math.abs(f) < 0.001) f = 0;
     sim.peak = Math.max(sim.peak, f);
@@ -355,19 +359,17 @@ $('rampBtn').addEventListener('click', () => {
 });
 
 // ---------- Data pipeline ----------
-// Accepts "Time_ms,Force_N,Peak_N" (current firmware) and legacy "DATA,t,f,peak,..." lines.
 function handleLine(line) {
   const p = line.split(',').map(s => s.trim());
   if (p[0] === 'DATA') p.shift();
   if (p.length < 2) return;
   const t = parseFloat(p[0]), f = parseFloat(p[1]), pk = p.length > 2 ? parseFloat(p[2]) : NaN;
-  if (!isFinite(t) || !isFinite(f)) return;   // header or garbage
+  if (!isFinite(t) || !isFinite(f)) return;
   ingest(t, f, isFinite(pk) ? pk : null);
 }
 
 function ingest(devMs, raw, devPeak) {
   const now = performance.now();
-  // device-side tare resets its peak -> drop the app-side offset too
   if (devPeak !== null) {
     if (devPeak < lastDevPeak - 1e-6) { offset = 0; peak = 0; }
     lastDevPeak = devPeak;
