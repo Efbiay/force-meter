@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Force Measurement Platform</title>
+<style>
+:root{--bg:#0b1220;--card:#162033;--deep:#0a101c;--text:#e8eef7;--muted:#8a9ab3;--accent:#38bdf8;--green:#22c55e;--amber:#f59e0b;--red:#ef4444;--purple:#8b5cf6;--border:#26344d}
+*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);padding:12px;max-width:1280px;margin-inline:auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;margin-bottom:12px}
+.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font-size:16px;margin:0 6px 0 0;letter-spacing:.3px}
+.badge{padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;background:#26344d;color:var(--muted)}
+.badge.ok{background:rgba(34,197,94,.18);color:#4ade80}
+.badge.sim{background:rgba(139,92,246,.22);color:#c4b5fd}
+.badge.err{background:rgba(239,68,68,.18);color:#f87171}
+.badge.warn{background:rgba(245,158,11,.2);color:#fbbf24}
+.hz{font-family:Consolas,monospace;font-weight:700;color:var(--accent);font-size:13px}
+button{border:none;border-radius:9px;padding:0 14px;min-height:42px;font-weight:600;font-size:13px;cursor:pointer;color:#fff;transition:filter .15s,transform .05s}
+button:hover{filter:brightness(1.1)}button:active{transform:scale(.97)}
+.b-green{background:#16a34a}.b-purple{background:#7c3aed}.b-red{background:#dc2626}.b-blue{background:#0284c7}.b-slate{background:#3b4a66}.b-amber{background:#d97706}
+.simbar{display:none;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:12px;background:#1b1840;border-color:#4c1d95}
+.simbar.on{display:flex}
+.simbar .t{font-size:12px;font-weight:700;color:#c4b5fd}
+.simrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.simrow button{background:#4338ca;min-height:36px;font-size:12px}
+.simrow label{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;font-size:12px;color:#e0e7ff}
+.simrow input[type=range]{flex:1;accent-color:#a78bfa}
+.grid{display:grid;grid-template-columns:1fr 330px;gap:12px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:640px){.metrics{grid-template-columns:1fr 1fr}}
+.metric{padding:12px 14px}
+.metric .l{font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.6px;text-transform:uppercase}
+.metric .v{font-family:Consolas,"SF Mono",monospace;font-variant-numeric:tabular-nums;font-size:clamp(20px,3vw,28px);font-weight:700;margin-top:4px;white-space:nowrap}
+.metric.main .v{color:var(--green)}.metric.peak .v{color:var(--amber)}.metric.stat .v{color:var(--accent);font-size:clamp(17px,2.4vw,22px)}
+.metric.over{border-color:var(--red);background:#2a1620}.metric.over .v{color:#f87171}
+.chart{padding:10px}
+.chart-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;font-weight:700;color:var(--muted);flex-wrap:wrap;gap:6px}
+#flag{color:#4ade80}
+canvas{width:100%;height:340px;background:var(--deep);border-radius:8px;display:block}
+@media(max-width:640px){canvas{height:260px}}
+.panel{padding:14px;display:flex;flex-direction:column;gap:16px;align-self:start}
+.sec-t{font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid var(--border)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.full{width:100%;margin-top:8px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;margin-top:8px}
+.field.first{margin-top:0}
+select,input[type=number]{background:var(--deep);border:1px solid var(--border);color:#fff;padding:8px 10px;border-radius:7px;font-size:14px;font-family:monospace;min-height:38px}
+input[type=number]{width:90px}
+.seg{display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.seg button{border-radius:0;background:var(--deep);color:var(--muted);flex:1;min-height:38px}
+.seg button.on{background:#0284c7;color:#fff}
+.radio{display:flex;align-items:center;gap:8px;font-size:13px;min-height:30px}
+.note{font-size:12px;padding:8px 10px;border-radius:7px;background:rgba(56,189,248,.1);color:#bae6fd;line-height:1.45;margin-top:8px}
+.hint{font-size:11px;color:var(--muted);text-align:center;margin-top:10px}
+kbd{background:var(--deep);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-family:monospace}
+</style>
+</head>
+<body>
+
+<div class="topbar card">
+  <div class="group">
+    <h1>Force Meter</h1>
+    <button id="connectBtn" class="b-green">Connect USB / OTG</button>
+    <button id="simBtn" class="b-purple">Simulation</button>
+    <span id="statusBadge" class="badge err">Disconnected</span>
+    <span id="platformBadge" class="badge">Detecting…</span>
+  </div>
+  <div class="hz">Rate: <span id="hzVal">0.0</span> Hz</div>
+</div>
+
+<div id="simBar" class="simbar card">
+  <div class="simrow" style="justify-content:space-between">
+    <span class="t">VIRTUAL FORCE SOURCE · 10 Hz · 1 kg cell · g = 9.7976 m/s²</span>
+    <span id="simMsg" style="font-size:11px;color:#a5b4fc">Ready</span>
+  </div>
+  <div class="simrow">
+    <button data-load="0">0 N</button>
+    <button data-load="1">1.00 N</button>
+    <button data-load="4.8988">500 g (4.90 N)</button>
+    <button data-load="8.5">8.50 N</button>
+    <button id="rampBtn" style="background:#b45309">Ramp &amp; release</button>
+    <label>Manual load
+      <input type="range" id="simSlider" min="0" max="9.8" step="0.01" value="0">
+      <strong id="simSliderVal" style="font-family:monospace;width:62px">0.00 N</strong>
+    </label>
+  </div>
+</div>
+
+<div class="grid">
+  <div>
+    <div class="metrics">
+      <div class="metric card main" id="forceCard"><div class="l">Force</div><div class="v" id="forceVal">+0.000 N</div></div>
+      <div class="metric card peak"><div class="l">Peak</div><div class="v" id="peakVal">0.000 N</div></div>
+      <div class="metric card stat"><div class="l">Mean (2 s)</div><div class="v" id="meanVal">0.000 N</div></div>
+      <div class="metric card stat"><div class="l">Noise σ (2 s)</div><div class="v" id="sdVal">0.000 N</div></div>
+    </div>
+    <div class="chart card">
+      <div class="chart-h"><span>LIVE FORCE vs TIME</span><span id="flag">STATUS: OK</span></div>
+      <canvas id="chartCanvas"></canvas>
+    </div>
+    <div class="hint">Shortcuts: <kbd>T</kbd> tare · <kbd>P</kbd> reset peak · <kbd>Space</kbd> pause chart</div>
+  </div>
+
+  <div class="panel card">
+    <div>
+      <div class="sec-t">Measurement</div>
+      <div class="row2">
+        <button id="tareBtn" class="b-blue">Tare (Zero)</button>
+        <button id="peakBtn" class="b-slate">Reset Peak</button>
+      </div>
+      <div class="row2" style="margin-top:8px">
+        <button id="pauseBtn" class="b-slate">Pause Chart</button>
+        <button id="clearBtn" class="b-slate">Clear Chart</button>
+      </div>
+      <div class="note">Tare and peak are applied in this app. Use the device button for hardware tare and calibration; a device tare is detected and clears the app offset.</div>
+    </div>
+
+    <div>
+      <div class="sec-t">Display</div>
+      <div class="seg" id="unitSeg">
+        <button data-unit="N" class="on">N</button><button data-unit="mN">mN</button><button data-unit="gf">gf</button>
+      </div>
+      <div class="field"><span>Chart window</span>
+        <select id="winSel"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="300">5 min</option></select>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-t">Orientation / Axis</div>
+      <label class="radio"><input type="radio" name="orient" value="VERTICAL" checked> Vertical (0° — compression)</label>
+      <label class="radio"><input type="radio" name="orient" value="HORIZONTAL"> Horizontal (90° — push / pull)</label>
+      <div class="field first">
+        <label class="radio" style="margin:0"><input type="radio" name="orient" value="CUSTOM"> Custom angle (°)</label>
+        <input type="number" id="customAngle" value="0" min="0" max="90" step="1">
+      </div>
+      <div class="field"><span>Axis correction factor</span><input type="number" id="axisGain" value="1.000" step="0.005"></div>
+      <label class="radio" style="margin-top:8px"><input type="checkbox" id="autoTare" checked> Auto-tare when orientation changes</label>
+      <div id="orientNote" class="note">Vertical (0°): the top plate weight acts along the sensing axis and is removed by tare.</div>
+    </div>
+
+    <div>
+      <div class="sec-t">Recording</div>
+      <button id="logBtn" class="b-slate full" style="margin-top:0">● Start CSV Recording</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const G = 9.7976, CAPACITY_N = 1.0 * G * 1.10;
+const $ = id => document.getElementById(id);
+const UNITS = { N:{k:1,d:3}, mN:{k:1000,d:1}, gf:{k:1000/G,d:1} };
+
+let unit = 'N', winSec = 30, paused = false, pausedAt = 0;
+let offset = 0, peak = 0, lastDevPeak = 0, recentRaw = [];
+let buf = [], sampleTimes = [], lastSampleAt = 0, dirty = true;
+let port = null, reader = null, keepReading = false, wakeLock = null;
+let isLogging = false, csvRows = [], logStart = 0;
+let sim = { timer:null, applied:0, plate:0.45, peak:0, t0:0, ramp:null };
+
+// ---------- Platform detection ----------
+const nativeSerial = 'serial' in navigator;
+const pb = $('platformBadge');
+if (nativeSerial) { pb.textContent = 'PC (Web Serial)'; pb.className = 'badge ok'; }
+else if (navigator.usb) { pb.textContent = 'Tablet / Mobile OTG (WebUSB)'; pb.className = 'badge ok'; }
+else { pb.textContent = 'Simulation only (HTTPS required)'; pb.className = 'badge sim'; }
+
+async function getSerialAPI() {
+  if (nativeSerial) return navigator.serial;
+  if (navigator.usb) {
+    try { return (await import('https://esm.sh/web-serial-polyfill@1.0.15')).serial; }
+    catch (e) { console.warn('Polyfill failed to load', e); }
+  }
+  return null;
+}
+
+function setStatus(kind, text) { const s = $('statusBadge'); s.className = 'badge ' + kind; s.textContent = text; }
+function angle() {
+  const o = document.querySelector('input[name=orient]:checked').value;
+  return o === 'VERTICAL' ? 0 : o === 'HORIZONTAL' ? 90 : (parseFloat($('customAngle').value) || 0);
+}
+
+// ---------- Real USB / OTG ----------
+$('connectBtn').addEventListener('click', async () => {
+  if (sim.timer) stopSim();
+  port ? await disconnect() : await connect();
+});
+
+async function connect() {
+  const api = await getSerialAPI();
+  if (!api) { alert('USB access needs a supported browser and HTTPS (e.g. GitHub Pages). You can still test everything with Simulation.'); return; }
+  try {
+    port = await api.requestPort();
+    await port.open({ baudRate: 115200 });
+    keepReading = true;
+    $('connectBtn').textContent = 'Disconnect';
+    $('connectBtn').className = 'b-red';
+    setStatus('ok', 'Connected (115200 baud)');
+    try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {}
+    readLoop();
+  } catch (err) {
+    console.error(err); port = null;
+    setStatus('err', 'Connection cancelled / failed');
+  }
+}
+
+async function disconnect() {
+  keepReading = false;
+  if (isLogging) toggleLog();
+  try {
+    if (reader) { await reader.cancel(); reader.releaseLock(); reader = null; }
+    if (port) { await port.close(); port = null; }
+    if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { console.warn(e); }
+  $('connectBtn').textContent = 'Connect USB / OTG';
+  $('connectBtn').className = 'b-green';
+  setStatus('err', 'Disconnected');
+}
+
+async function readLoop() {
+  const dec = new TextDecoder(); let b = '';
+  try {
+    reader = port.readable.getReader();
+    while (keepReading) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        b += dec.decode(value, { stream:true });
+        const lines = b.split(/\r?\n/); b = lines.pop();
+        for (const l of lines) if (l.trim()) handleLine(l.trim());
+      }
+    }
+  } catch (e) { console.error('Read interrupted:', e); }
+  finally { if (keepReading) await disconnect(); }
+}
+
+// ---------- Simulation ----------
+$('simBtn').addEventListener('click', () => sim.timer ? stopSim() : startSim());
+
+async function startSim() {
+  if (port) await disconnect();
+  resetData();
+  sim.applied = 0; sim.peak = 0; sim.t0 = performance.now();
+  $('simSlider').value = 0; $('simSliderVal').textContent = '0.00 N';
+  $('simBar').classList.add('on');
+  $('simBtn').textContent = 'Stop Simulation'; $('simBtn').className = 'b-red';
+  setStatus('sim', 'Simulation active (10 Hz)');
+  sim.timer = setInterval(() => {
+    const tMs = Math.floor(performance.now() - sim.t0);
+    // plate weight component changes when the virtual device is rotated
+    let f = sim.applied + sim.plate * (Math.cos(angle() * Math.PI / 180) - 1) + (Math.random() - .5) * 0.004;
+    if (Math.abs(f) < 0.001) f = 0;
+    sim.peak = Math.max(sim.peak, f);
+    handleLine(`${tMs},${f.toFixed(4)},${sim.peak.toFixed(4)}`);
+  }, 100);
+}
+
+function stopSim() {
+  clearInterval(sim.timer); clearInterval(sim.ramp); sim.timer = null;
+  if (isLogging) toggleLog();
+  $('simBar').classList.remove('on');
+  $('simBtn').textContent = 'Simulation'; $('simBtn').className = 'b-purple';
+  setStatus('err', 'Disconnected');
+}
+
+function simLoad(v) {
+  sim.applied = v;
+  $('simSlider').value = v;
+  $('simSliderVal').textContent = v.toFixed(2) + ' N';
+  $('simMsg').textContent = 'Applied load: ' + v.toFixed(2) + ' N';
+}
+document.querySelectorAll('#simBar [data-load]').forEach(b => b.addEventListener('click', () => simLoad(parseFloat(b.dataset.load))));
+$('simSlider').addEventListener('input', e => simLoad(parseFloat(e.target.value)));
+$('rampBtn').addEventListener('click', () => {
+  if (!sim.timer) return;
+  clearInterval(sim.ramp); let v = 0;
+  $('simMsg').textContent = 'Ramping up…';
+  sim.ramp = setInterval(() => {
+    v += 0.15; simLoad(Math.min(v, 6));
+    if (v >= 6) { clearInterval(sim.ramp); setTimeout(() => simLoad(0), 1000); }
+  }, 100);
+});
+
+// ---------- Data pipeline ----------
+// Accepts "Time_ms,Force_N,Peak_N" (current firmware) and legacy "DATA,t,f,peak,..." lines.
+function handleLine(line) {
+  const p = line.split(',').map(s => s.trim());
+  if (p[0] === 'DATA') p.shift();
+  if (p.length < 2) return;
+  const t = parseFloat(p[0]), f = parseFloat(p[1]), pk = p.length > 2 ? parseFloat(p[2]) : NaN;
+  if (!isFinite(t) || !isFinite(f)) return;   // header or garbage
+  ingest(t, f, isFinite(pk) ? pk : null);
+}
+
+function ingest(devMs, raw, devPeak) {
+  const now = performance.now();
+  // device-side tare resets its peak -> drop the app-side offset too
+  if (devPeak !== null) {
+    if (devPeak < lastDevPeak - 1e-6) { offset = 0; peak = 0; }
+    lastDevPeak = devPeak;
+  }
+  recentRaw.push(raw); if (recentRaw.length > 10) recentRaw.shift();
+  const gain = parseFloat($('axisGain').value) || 1;
+  const f = (raw - offset) * gain;
+  if (f > peak) peak = f;
+
+  buf.push({ t: now, f });
+  while (buf.length && buf[0].t < now - 310000) buf.shift();
+  sampleTimes.push(now); if (sampleTimes.length > 40) sampleTimes.shift();
+  lastSampleAt = now;
+
+  if (isLogging) {
+    const o = document.querySelector('input[name=orient]:checked').value;
+    csvRows.push([((now - logStart) / 1000).toFixed(3), devMs, f.toFixed(4), peak.toFixed(4), raw.toFixed(4), o, angle(), gain.toFixed(4)].join(','));
+  }
+  dirty = true;
+}
+
+function resetData() { buf = []; sampleTimes = []; recentRaw = []; offset = 0; peak = 0; lastDevPeak = 0; dirty = true; }
+function doTare() {
+  if (!recentRaw.length) return;
+  offset = recentRaw.reduce((a, b) => a + b, 0) / recentRaw.length;
+  peak = 0; dirty = true;
+}
+
+// ---------- UI ----------
+const fmt = (n, signed) => { const u = UNITS[unit], v = n * u.k; return (signed && v >= 0 ? '+' : '') + v.toFixed(u.d); };
+
+function render() {
+  const now = performance.now(), cur = buf.length ? buf[buf.length - 1].f : 0;
+  $('forceVal').textContent = `${fmt(cur, true)} ${unit}`;
+  $('peakVal').textContent = `${fmt(peak)} ${unit}`;
+
+  const w = buf.filter(p => p.t > now - 2000).map(p => p.f);
+  if (w.length) {
+    const m = w.reduce((a, b) => a + b, 0) / w.length;
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / w.length);
+    $('meanVal').textContent = `${fmt(m, true)} ${unit}`;
+    const u = UNITS[unit];
+    $('sdVal').textContent = `${(sd * u.k).toFixed(u.d + 1)} ${unit}`;
+  }
+
+  const over = Math.abs(cur) > CAPACITY_N;
+  $('forceCard').classList.toggle('over', over);
+  $('flag').textContent = over ? 'OVERLOAD — reduce force!' : paused ? 'CHART PAUSED (still recording data)' : 'STATUS: OK';
+  $('flag').style.color = over ? '#f87171' : paused ? '#fbbf24' : '#4ade80';
+
+  if (sampleTimes.length >= 2) {
+    const dt = (sampleTimes.at(-1) - sampleTimes[0]) / 1000;
+    if (dt > 0) $('hzVal').textContent = ((sampleTimes.length - 1) / dt).toFixed(1);
+  }
+  if (isLogging) {
+    const s = Math.floor((now - logStart) / 1000);
+    $('logBtn').textContent = `■ Stop & Download  (${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')} · ${csvRows.length - 1} pts)`;
+  }
+  if (!paused) drawChart();
+}
+
+// ---------- Chart ----------
+const canvas = $('chartCanvas'), ctx = canvas.getContext('2d');
+function niceStep(range, n) {
+  const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+
+function drawChart() {
+  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = r.width, H = r.height, L = 56, R = 12, T = 12, B = 26;
+  ctx.clearRect(0, 0, W, H);
+
+  const k = UNITS[unit].k, tNow = paused ? pausedAt : performance.now(), win = winSec * 1000;
+  const pts = buf.filter(p => p.t >= tNow - win && p.t <= tNow);
+  let lo = 0, hi = 0.05 * k;
+  for (const p of pts) { const v = p.f * k; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (peak > 0) hi = Math.max(hi, peak * k);
+  const pad = (hi - lo) * 0.08; lo = lo < 0 ? lo - pad : 0; hi += pad;
+  const step = niceStep(hi - lo, 5), dec = Math.max(0, -Math.floor(Math.log10(step)));
+  const X = t => L + (1 - (tNow - t) / win) * (W - L - R);
+  const Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+
+  ctx.font = '11px monospace'; ctx.lineWidth = 1;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+    const y = Y(v);
+    ctx.strokeStyle = Math.abs(v) < step / 1e3 ? '#4b5b78' : '#1a2438';
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke();
+    ctx.fillStyle = '#8a9ab3'; ctx.fillText(v.toFixed(dec), L - 6, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const xs = niceStep(winSec, 6);
+  for (let s = 0; s <= winSec + 1e-9; s += xs) {
+    const x = X(tNow - s * 1000);
+    ctx.strokeStyle = '#1a2438'; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, H - B); ctx.stroke();
+    ctx.fillStyle = '#8a9ab3'; ctx.fillText(s === 0 ? 'now' : '-' + s + 's', x, H - B + 6);
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#8a9ab3';
+  ctx.fillText(unit, 6, 4);
+
+  if (peak > 0) {
+    const y = Y(peak * k);
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#f59e0b'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    ctx.fillText('peak ' + (peak * k).toFixed(UNITS[unit].d) + ' ' + unit, W - R - 4, y - 2);
+  }
+  if (pts.length < 2) return;
+  ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+  pts.forEach((p, i) => { const x = X(p.t), y = Y(p.f * k); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+}
+
+(function loop() { if (dirty) { render(); dirty = false; } requestAnimationFrame(loop); })();
+window.addEventListener('resize', () => { dirty = true; });
+setInterval(() => { if (isLogging) dirty = true; }, 500);
+
+// no-data watchdog
+setInterval(() => {
+  const live = port || sim.timer;
+  if (live && lastSampleAt && performance.now() - lastSampleAt > 2000) setStatus('warn', 'No data received');
+  else if (sim.timer) setStatus('sim', 'Simulation active (10 Hz)');
+  else if (port) setStatus('ok', 'Connected (115200 baud)');
+}, 500);
+
+// ---------- Controls ----------
+$('tareBtn').addEventListener('click', doTare);
+$('peakBtn').addEventListener('click', () => { peak = 0; dirty = true; });
+$('clearBtn').addEventListener('click', () => { buf = []; dirty = true; });
+$('pauseBtn').addEventListener('click', togglePause);
+function togglePause() {
+  paused = !paused; pausedAt = performance.now();
+  $('pauseBtn').textContent = paused ? 'Resume Chart' : 'Pause Chart';
+  $('pauseBtn').className = paused ? 'b-amber' : 'b-slate';
+  dirty = true;
+}
+document.querySelectorAll('#unitSeg button').forEach(b => b.addEventListener('click', () => {
+  unit = b.dataset.unit;
+  document.querySelectorAll('#unitSeg button').forEach(x => x.classList.toggle('on', x === b));
+  dirty = true;
+}));
+$('winSel').addEventListener('change', e => { winSec = parseInt(e.target.value, 10); dirty = true; });
+$('axisGain').addEventListener('change', () => { dirty = true; });
+
+document.querySelectorAll('input[name=orient]').forEach(r => r.addEventListener('change', () => {
+  const n = $('orientNote'), v = r.value;
+  if (v === 'VERTICAL') { $('customAngle').value = 0; n.textContent = 'Vertical (0°): the top plate weight acts along the sensing axis and is removed by tare.'; }
+  else if (v === 'HORIZONTAL') { $('customAngle').value = 90; n.textContent = 'Horizontal (90°): the plate weight is perpendicular to the sensing axis, so the zero shifts. Re-tare after rotating.'; }
+  else n.textContent = `Tilted (${$('customAngle').value}°): the gravity component changes with W·cos(angle). Tare at the new angle.`;
+  if ($('autoTare').checked) doTare();
+}));
+
+document.addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === 't' || e.key === 'T') doTare();
+  else if (e.key === 'p' || e.key === 'P') { peak = 0; dirty = true; }
+  else if (e.key === ' ') { e.preventDefault(); togglePause(); }
+});
+
+// ---------- CSV recording (always in N) ----------
+$('logBtn').addEventListener('click', toggleLog);
+function toggleLog() {
+  const b = $('logBtn');
+  if (!isLogging) {
+    csvRows = ['PC_s,Device_ms,Force_N,Peak_N,Raw_N,Orientation,Angle_deg,Axis_gain'];
+    logStart = performance.now(); isLogging = true;
+    b.className = 'b-red full'; b.textContent = '■ Stop & Download';
+  } else {
+    isLogging = false;
+    b.className = 'b-slate full'; b.textContent = '● Start CSV Recording';
+    const url = URL.createObjectURL(new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a'); a.href = url; a.download = `force_${Date.now()}.csv`; a.click();
+    URL.revokeObjectURL(url);
+  }
+}
+</script>
+</body>
+</html>
